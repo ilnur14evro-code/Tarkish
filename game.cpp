@@ -1,3 +1,6 @@
+#include <ctime>
+#include <cctype>
+#include <utility>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -106,7 +109,7 @@ string frame(int W,int H){
  return out;
 }
 void finish(bool ok){
- if(ok){cash+=bag;rep+=parts>0;msg="Extracted +"+to_string(bag)+" credits";}
+ if(ok){cash+=bag;rep+=(parts>0&&mapid==rep+1);msg="Extracted +"+to_string(bag)+" credits";}
  else msg="Raid lost. Cargo gone.";
  enter(0);save();
 }
@@ -170,22 +173,35 @@ int main(int argc,char**){
  ifstream(".profile")>>cash>>rep>>med>>level>>armor;
  termios old{};if(tcgetattr(0,&old))return 1;auto t=old;cfmakeraw(&t);
  signal(SIGTERM,[](int){done=1;});signal(SIGINT,[](int){done=1;});
- tcsetattr(0,TCSANOW,&t);printf("\033[?1049h\033[?25l\033[?7l\033[0;37;40m");
+ tcsetattr(0,TCSANOW,&t);printf("\033[?1049h\033[?1000h\033[?1006h\033[?25l\033[?7l\033[0;37;40m");
  using Clock=chrono::steady_clock;auto last=Clock::now();
  string prev;int pw=0,ph=0;
  while(!done){
   winsize ws{};ioctl(1,TIOCGWINSZ,&ws);
-  int W=clamp(int(ws.ws_col),10,300),H=clamp(int(ws.ws_row)-5,4,240);
+  int W=clamp(int(ws.ws_col),10,300),H=clamp(int(ws.ws_row)-15,4,240);
   auto now=Clock::now();double dt=chrono::duration<double>(now-last).count();last=now;
   tick(min(dt,.5));
   string hud=raid?"Zone "+to_string(mapid)+" HP "+to_string(hp)+" Ammo "+to_string(ammo)+" Time "+to_string(int(remaining))+" Bag "+to_string(parts)+"/"+to_string(4+level)+" $"+to_string(bag)+" Exit dx "+to_string(int(-x))+" dz "+to_string(int(24-z)):
-  "TARKISH | HOME $"+to_string(cash)+" REP "+to_string(rep)+" MED "+to_string(med)+" STORE "+to_string(level)+(rep>=3?" | CAMPAIGN WON":" | Goal: extract cargo 3 times");
+  "TARKISH | HOME $"+to_string(cash)+" REP "+to_string(rep)+" MED "+to_string(med)+" STORE "+to_string(level)+(rep>=3?" | CAMPAIGN WON":" | Goal: clear zones 1-2-3");
   string img=frame(W,H);
   if(W!=pw||H!=ph){printf("\033[2J");prev.clear();pw=W;ph=H;}
   printf("\033[H\033[2K%s\033[2;1H\033[2K%s\033[3;1H\033[2K%s",hud.c_str(),raid?"E loot/exit  SPACE fire  H heal  R abandon":"1 Depot  2 Yard  3 Plant | B med $20  U bag $60  V armor $80",msg.c_str());
   if(img!=prev){fputs(img.c_str(),stdout);prev=move(img);}
-  printf("\033[%d;1H\033[2KWASD move  JL turn  IK look  0 level  C crouch  F light  Q quit",H+4);fflush(stdout);
-  pollfd fd{0,POLLIN,0};if(poll(&fd,1,35)>0){char k;if(read(0,&k,1)!=1)break;if(k==3)break;key(char(tolower((unsigned char)k)));}
+  printf("\033[%d;1H\033[2KWASD move  JL turn  IK look  0 level  C crouch  F light  Q quit",H+4);
+  string keys=raid?"jwilakds e hf0cq":"jwilakds123buvfq";
+  for(int n=0;n<16;n++)printf("\033[%d;%dH[%s]",H+6+5*(n/8),1+(n%8)*W/8,keys[n]==' '?"FIRE":string(1,keys[n]).c_str());
+  fflush(stdout);
+  pollfd fd{0,POLLIN,0};if(poll(&fd,1,35)>0){char k;if(read(0,&k,1)!=1)break;if(k==3)break;
+  if(k==27){
+   string seq;
+   while(seq.size()<35&&poll(&fd,1,25)>0){
+    if(read(0,&k,1)!=1)break;
+    seq+=k;if(k=='M'||k=='m')break;
+   }
+   int b,mx,my;
+   if(k!='M'||sscanf(seq.c_str(),"[<%d;%d;%dM",&b,&mx,&my)!=3||b||my<H+5)continue;
+   k=keys[clamp((mx-1)*8/W,0,7)+(my>=H+10?8:0)];
+  }key(char(tolower((unsigned char)k)));}
  }
- tcsetattr(0,TCSANOW,&old);printf("\033[0m\033[?7h\033[?25h\033[?1049l");
+ tcsetattr(0,TCSANOW,&old);printf("\033[0m\033[?7h\033[?25h\033[?1006l\033[?1000l\033[?1049l");
 }
